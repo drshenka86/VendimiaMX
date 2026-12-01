@@ -295,6 +295,14 @@ export default function Productos() {
       const code = String(err?.code || "").split("/").pop();
       const message = code === "failed-precondition"
         ? "No se puede eliminar un producto con apartados pendientes."
+        : code === "unauthenticated"
+        ? "Inicia sesión para eliminar productos."
+        : code === "permission-denied"
+        ? "Tu cuenta no tiene permisos de administrador activos para eliminar productos."
+        : code === "not-found"
+        ? "No se encontró el producto que intentas eliminar."
+        : code === "internal"
+        ? "El servicio de eliminación de productos no pudo ejecutarse. Verifica que deleteProductSafely esté desplegada y que su servicio de Cloud Run permita el acceso de la aplicación."
         : `No se pudo eliminar el producto (${code || "unknown"}).`;
       setToastError(message);
       window.setTimeout(() => setToastError(""), 4500);

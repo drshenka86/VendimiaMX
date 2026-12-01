@@ -76,7 +76,7 @@ exports.createManagedUser = onCall(async (request) => {
   }
 });
 
-exports.deleteProductSafely = onCall(async (request) => {
+exports.deleteProductSafely = onCall({ invoker: "public" }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Debes iniciar sesión para eliminar productos.");
   }
@@ -108,7 +108,7 @@ exports.deleteProductSafely = onCall(async (request) => {
   return { productId };
 });
 
-exports.deleteClientSafely = onCall(async (request) => {
+exports.deleteClientSafely = onCall({ invoker: "public" }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Debes iniciar sesión para eliminar clientes.");
   }

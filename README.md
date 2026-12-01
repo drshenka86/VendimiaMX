@@ -11,7 +11,7 @@ El frontend está preparado para desplegarse como SPA en Vercel. `vercel.json` c
 
 La autenticación usa persistencia de sesión del navegador: permanece activa al cambiar de página o recargar la pestaña y se elimina al cerrar la sesión del navegador. Esto no cierra el ID de Venta compartido.
 
-La administración de usuarios y la eliminación segura de productos/clientes dependen de Cloud Functions (`createManagedUser`, `deleteProductSafely` y `deleteClientSafely`). Deben desplegarse antes de publicar una versión del frontend que use esas acciones.
+La administración de usuarios y la eliminación segura de productos/clientes dependen de Cloud Functions (`createManagedUser`, `deleteProductSafely` y `deleteClientSafely`). Deben desplegarse antes de publicar una versión del frontend que use esas acciones. Firebase requiere el plan Blaze para desplegar Cloud Functions; su uso puede generar cargos según el consumo.
 
 ### Despliegue
 

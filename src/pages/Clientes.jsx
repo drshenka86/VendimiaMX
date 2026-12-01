@@ -232,7 +232,11 @@ export default function Clientes() {
         const message = code === "failed-precondition"
           ? "No se puede eliminar el cliente mientras tenga apartados pendientes."
           : code === "permission-denied"
-          ? "Firestore rechazó la eliminación. Verifica que estén publicadas las reglas que permiten a administradores borrar clientes."
+          ? "Tu cuenta no tiene permisos de administrador activos para eliminar clientes."
+          : code === "not-found"
+          ? "No se encontró el cliente o la función deleteClientSafely. Verifica que la función esté desplegada en us-central1 y actualiza la página."
+          : code === "internal"
+          ? "La función de eliminación no pudo ejecutarse. Verifica que deleteClientSafely termine de desplegarse y revisa sus registros en Firebase."
           : deleteError?.message || "Ocurrió un error al eliminar el cliente.";
         setToastError(`${message} (${code || "sin código"}).`);
         window.setTimeout(() => setToastError(""), 6000);
