@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import logo from "../public/logo-optimized.png";
 import AppNavigation from "../components/AppNavigation";
+import LoadError from "../components/LoadError";
 import {
   DEFAULT_RECEIPT_PAYMENT_SETTINGS,
   loadReceiptPaymentSettings,
@@ -17,6 +18,7 @@ export default function ConfiguracionRecibo() {
   const [settings, setSettings] = useState(DEFAULT_RECEIPT_PAYMENT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [toast, setToast] = useState(null);
   const [saving, setSaving] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -41,7 +43,7 @@ export default function ConfiguracionRecibo() {
 
     loadSettings();
     return () => { mounted = false; };
-  }, []);
+  }, [loadAttempt]);
 
   const name = currentUser?.displayName || currentUser?.email || "Administrador";
   const initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -109,7 +111,10 @@ export default function ConfiguracionRecibo() {
         </section>
 
         {loading ? <div className="business-loading">Cargando configuración...</div> : loadError ? (
-          <div className="dashboard-alert" role="alert">{loadError}<button type="button" onClick={() => window.location.reload()}>Reintentar</button></div>
+          <LoadError message={loadError} onRetry={() => {
+            setLoading(true);
+            setLoadAttempt((attempt) => attempt + 1);
+          }} />
         ) : <form className="receipt-settings-form" onSubmit={handleSubmit}>
           <section className="receipt-settings-section">
             <div className="receipt-settings-section-heading"><div><h2>Datos bancarios</h2><p>Se mostrarán en el recibo de cada cliente.</p></div></div>

@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { db } from "../firebase";
 import logo from "../public/logo-optimized.png";
 import AppNavigation from "../components/AppNavigation";
+import LoadError from "../components/LoadError";
 
 const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 const RESERVATIONS_PER_PAGE = 4;
@@ -107,6 +108,8 @@ export default function Ventas() {
   const [quantity, setQuantity] = useState(1);
   const [unitPrice, setUnitPrice] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState(null);
@@ -123,6 +126,7 @@ export default function Ventas() {
     async function initialize() {
       setLoading(true);
       setError("");
+      setLoadFailed(false);
       try {
         const profileSnapshot = await getDoc(doc(db, "usuarios", currentUser.uid));
         if (!mounted) return;
@@ -172,7 +176,10 @@ export default function Ventas() {
         }
       } catch (loadError) {
         console.error(loadError);
-        if (mounted) setError(getErrorMessage(loadError));
+        if (mounted) {
+          setError(getErrorMessage(loadError));
+          setLoadFailed(true);
+        }
       } finally {
         if (mounted) setLoading(false);
       }
@@ -180,7 +187,7 @@ export default function Ventas() {
 
     if (currentUser) initialize();
     return () => { mounted = false; };
-  }, [currentUser]);
+  }, [currentUser, loadAttempt]);
 
   const availableProducts = useMemo(() => products.filter((product) => {
     const count = Number(product.cantidad ?? 1);
@@ -682,8 +689,13 @@ export default function Ventas() {
         {profileOpen && <section className="profile-popover" aria-label="Menú de perfil"><div className="profile-popover-head"><span className="avatar profile-popover-avatar">{initials}</span><strong>{name}</strong><span>{profile?.rol || "Usuario"}</span><small>{profile?.email || currentUser?.email}</small></div><div className="profile-popover-bottom"><button onClick={handleLogout}>↪ <span>Cerrar sesión</span></button></div></section>}
 
         <section className="sales-heading"><div><p>OPERACIÓN EN VIVO</p><h1>Venta</h1></div><div className={`sales-session-status ${sessionIsActive ? "is-open" : ""}`}><span />{sessionIsActive ? "ID de Venta abierto" : "Sin sesión abierta"}</div></section>
-        {error && <div className="dashboard-alert" role="alert">{error}</div>}
-        {loading ? <div className="sales-loading">Cargando ventas...</div> : !salesRole(profile?.rol) || profile?.activo !== true ? (
+        {error && (loadFailed ? (
+          <LoadError message={error} onRetry={() => {
+            setLoading(true);
+            setLoadAttempt((attempt) => attempt + 1);
+          }} />
+        ) : <div className="dashboard-alert" role="alert">{error}</div>)}
+        {loading ? <div className="sales-loading">Cargando ventas...</div> : loadFailed ? null : !salesRole(profile?.rol) || profile?.activo !== true ? (
           <section className="sales-empty-state"><h2>Acceso no disponible</h2><p>Esta pantalla está habilitada para usuarios Administrador y Vendedor activos.</p></section>
         ) : <>
           <section className="sales-session-bar" aria-label="Sesión de venta">

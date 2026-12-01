@@ -7,6 +7,7 @@ import { db, functions } from "../firebase";
 import logo from "../public/logo-optimized.png";
 import SearchHighlight from "../components/SearchHighlight";
 import AppNavigation from "../components/AppNavigation";
+import LoadError from "../components/LoadError";
 
 const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 const normalizeSearch = (value) => String(value || "")
@@ -39,6 +40,7 @@ export default function Clientes() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [toast, setToast] = useState("");
   const [toastError, setToastError] = useState("");
 
@@ -46,6 +48,8 @@ export default function Clientes() {
     let mounted = true;
 
     async function loadClients() {
+      setLoading(true);
+      setError("");
       if (!currentUser) {
         setLoading(false);
         return;
@@ -74,7 +78,7 @@ export default function Clientes() {
 
     loadClients();
     return () => { mounted = false; };
-  }, [currentUser]);
+  }, [currentUser, loadAttempt]);
 
   const nombre = perfil?.nombre || currentUser?.displayName || "Usuario";
   const iniciales = nombre.split(" ").map((parte) => parte[0]).slice(0, 2).join("").toUpperCase();
@@ -324,7 +328,10 @@ export default function Clientes() {
         {profileOpen && <section className="profile-popover" aria-label="Menú de perfil"><div className="profile-popover-head"><span className="avatar profile-popover-avatar">{iniciales}</span><strong>{nombre}</strong><span>{perfil?.rol || "Administrador"}</span><small>{perfil?.email || currentUser?.email}</small></div><div className="profile-popover-bottom"><button onClick={handleLogout}>↪ <span>Cerrar sesión</span></button></div></section>}
 
         <section className="users-heading"><div><h1>Clientes</h1><p>Administra los datos de contacto de tus clientes.</p></div><button className="users-primary-button" onClick={openNewClient}>＋ Nuevo cliente</button></section>
-        {error && <div className="dashboard-alert" role="alert">{error}</div>}
+        {error && <LoadError message={error} onRetry={() => {
+          setLoading(true);
+          setLoadAttempt((attempt) => attempt + 1);
+        }} />}
         <section className="users-card">
           <div className="users-toolbar"><label className="users-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar cliente..." aria-label="Buscar cliente por nombre, celular o ID" /></label><span className="users-count">{clientesFiltrados.length} clientes</span></div>
           <div className="users-table-wrap">{loading ? <div className="users-empty">Cargando clientes...</div> : clientesVisibles.length ? <table className="users-table"><thead><tr><th>Nombre</th><th>Celular</th><th>ID</th><th>Acciones</th></tr></thead><tbody>{clientesVisibles.map((cliente) => <tr key={cliente.id}><td data-label="Nombre"><strong><SearchHighlight value={cliente.nombre || "Sin nombre"} query={query} /></strong></td><td data-label="Celular"><span className="user-email-value"><SearchHighlight value={cliente.celular ? `${cliente.codigoPais || "+52"} ${cliente.celular}` : "Sin celular"} query={query} /></span></td><td data-label="ID"><span className="user-email-value"><SearchHighlight value={cliente.id} query={query} /></span></td><td data-label="Acciones"><button className="table-action" onClick={() => openEditClient(cliente)}>Editar</button><button className="table-action danger" onClick={() => { setApartadosActivosCliente(null); setClienteAEliminar(cliente); }}>Eliminar</button></td></tr>)}</tbody></table> : <div className="users-empty">{query ? "No hay clientes que coincidan con la búsqueda." : "No hay clientes registrados."}</div>}</div>

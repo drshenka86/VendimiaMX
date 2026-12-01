@@ -9,6 +9,7 @@ import { db, functions } from "../firebase";
 import logo from "../public/logo-optimized.png";
 import SearchHighlight from "../components/SearchHighlight";
 import AppNavigation from "../components/AppNavigation";
+import LoadError from "../components/LoadError";
 
 export default function Usuarios() {
   const { currentUser, logout } = useAuth();
@@ -25,6 +26,7 @@ export default function Usuarios() {
   const [toastError, setToastError] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [newUser, setNewUser] = useState({ nombre: "", email: "", rol: "Consulta" });
   const [editingUser, setEditingUser] = useState(null);
   const [userToDeactivate, setUserToDeactivate] = useState(null);
@@ -33,6 +35,8 @@ export default function Usuarios() {
     let mounted = true;
 
     async function cargarUsuarios() {
+      setLoading(true);
+      setError("");
       if (!currentUser) {
         setLoading(false);
         return;
@@ -44,25 +48,29 @@ export default function Usuarios() {
       ]);
       if (!mounted) return;
 
+      const loadErrors = [];
       if (usersResult.status === "fulfilled") {
         setUsuarios(usersResult.value.docs.map((item) => ({ id: item.id, ...item.data() })));
       } else {
         console.error("No se pudo consultar la colección de usuarios:", usersResult.reason);
         const codigo = usersResult.reason?.code || "unknown";
-        setError(`No se pudo consultar la colección de usuarios (${codigo}).`);
+        loadErrors.push(`No se pudo consultar la colección de usuarios (${codigo}).`);
       }
 
       if (profileResult.status === "fulfilled") {
         if (profileResult.value.exists()) setPerfil(profileResult.value.data());
+        else loadErrors.push("No se encontró el perfil del usuario.");
       } else {
         console.error("No se pudo cargar el perfil del usuario:", profileResult.reason);
+        loadErrors.push("No se pudo cargar el perfil del usuario.");
       }
+      setError(loadErrors.join(" "));
       setLoading(false);
     }
 
     cargarUsuarios();
     return () => { mounted = false; };
-  }, [currentUser]);
+  }, [currentUser, loadAttempt]);
 
   const nombre = perfil?.nombre || currentUser?.displayName || "Usuario";
   const iniciales = nombre.split(" ").map((parte) => parte[0]).slice(0, 2).join("").toUpperCase();
@@ -165,7 +173,10 @@ export default function Usuarios() {
         {profileOpen && <section className="profile-popover" aria-label="Menú de perfil"><div className="profile-popover-head"><span className="avatar profile-popover-avatar">{iniciales}</span><strong>{nombre}</strong><span>{perfil?.rol || "Administrador"}</span><small>{perfil?.email || currentUser?.email}</small></div><div className="profile-popover-bottom"><button onClick={handleLogout}>↪ <span>Cerrar sesión</span></button></div></section>}
 
         <section className="users-heading"><h1>Usuarios</h1><button className="users-primary-button" onClick={() => { setEditingUser(null); setNewUser({ nombre: "", email: "", rol: "Consulta" }); setModalOpen(true); }}>＋ Nuevo usuario</button></section>
-        {error && <div className="dashboard-alert">{error}</div>}
+        {error && <LoadError message={error} onRetry={() => {
+          setLoading(true);
+          setLoadAttempt((attempt) => attempt + 1);
+        }} />}
         <section className="users-card">
           <div className="users-toolbar"><label className="users-search"><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar usuario..." aria-label="Buscar usuario" /></label><span className="users-count">{usuariosFiltrados.length} usuarios</span></div>
           <div className="users-table-wrap">{loading ? <div className="users-empty">Cargando usuarios...</div> : usuariosVisibles.length ? <table className="users-table"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{usuariosVisibles.map((usuario) => { const administrador = esAdministrador(usuario.rol); const esPropio = usuario.id === currentUser?.uid; const puedeEditar = !administradorActual || !administrador || esPropio; return <tr key={usuario.id || usuario.email}><td data-label="Nombre"><strong><SearchHighlight value={usuario.nombre || "Sin nombre"} query={query} /></strong></td><td data-label="Correo"><span className="user-email-value"><SearchHighlight value={usuario.email || "-"} query={query} /></span></td><td data-label="Rol"><span className="role-pill"><SearchHighlight value={usuario.rol || "Sin rol"} query={query} /></span></td><td data-label="Estado"><span className={`status-pill ${usuario.activo === false ? "inactive" : ""}`}>{usuario.activo === false ? "Inactivo" : "Activo"}</span></td><td data-label="Acciones"><button className="table-action" disabled={!puedeEditar} onClick={() => handleEditUser(usuario)}>Editar</button>{usuario.activo === false ? <button className="table-action activate" onClick={() => setUserToDeactivate({ ...usuario, accion: "activar" })}>Activar</button> : <button className="table-action danger" disabled={administrador} onClick={() => setUserToDeactivate({ ...usuario, accion: "desactivar" })}>Desactivar</button>}</td></tr>; })}</tbody></table> : <div className="users-empty">{error || (query ? "No hay usuarios que coincidan con la búsqueda." : "No hay usuarios registrados en Firebase.")}</div>}</div>

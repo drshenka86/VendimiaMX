@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { db } from "../firebase";
 import logo from "../public/logo-optimized.png";
 import AppNavigation from "../components/AppNavigation";
+import LoadError from "../components/LoadError";
 import { loadReceiptPaymentSettings } from "../utils/receiptPaymentSettings";
 
 const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
@@ -55,6 +56,7 @@ export default function Apartados() {
   const [reservationPage, setReservationPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadingReservations, setLoadingReservations] = useState(false);
+  const [reservationsError, setReservationsError] = useState("");
   const [saving, setSaving] = useState(false);
   const [reservationToEdit, setReservationToEdit] = useState(null);
   const [reservationToDelete, setReservationToDelete] = useState(null);
@@ -63,6 +65,9 @@ export default function Apartados() {
   const [editedQuantity, setEditedQuantity] = useState("");
   const [toast, setToast] = useState(null);
   const [error, setError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [reservationsLoadAttempt, setReservationsLoadAttempt] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -72,6 +77,7 @@ export default function Apartados() {
     async function loadSessions() {
       setLoading(true);
       setError("");
+      setLoadFailed(false);
       try {
         const profileSnapshot = await getDoc(doc(db, "usuarios", currentUser.uid));
         const userProfile = profileSnapshot.exists() ? profileSnapshot.data() : null;
@@ -102,7 +108,10 @@ export default function Apartados() {
         setSelectedSessionId(sessionsWithBalance[0]?.id || "");
       } catch (loadError) {
         console.error(loadError);
-        if (mounted) setError("No se pudieron cargar los IDs de Venta. Verifica las reglas de Firestore y tu conexión.");
+        if (mounted) {
+          setError("No se pudieron cargar los IDs de Venta. Verifica las reglas de Firestore y tu conexión.");
+          setLoadFailed(true);
+        }
       } finally {
         if (mounted) setLoading(false);
       }
@@ -110,12 +119,13 @@ export default function Apartados() {
 
     if (currentUser) loadSessions();
     return () => { mounted = false; };
-  }, [currentUser]);
+  }, [currentUser, loadAttempt]);
 
   useEffect(() => {
     let mounted = true;
 
     async function loadReservations() {
+      setReservationsError("");
       if (!selectedSessionId) {
         setReservations([]);
         setLoadingReservations(false);
@@ -136,7 +146,7 @@ export default function Apartados() {
         console.error(loadError);
         if (mounted) {
           setReservations([]);
-          setError("No se pudieron cargar los apartados de este ID. Verifica las reglas de Firestore.");
+          setReservationsError("No se pudieron cargar los apartados de este ID. Verifica las reglas de Firestore.");
         }
       } finally {
         if (mounted) setLoadingReservations(false);
@@ -145,7 +155,7 @@ export default function Apartados() {
 
     if (currentUser) loadReservations();
     return () => { mounted = false; };
-  }, [currentUser, selectedSessionId]);
+  }, [currentUser, selectedSessionId, reservationsLoadAttempt]);
 
   const clientGroups = useMemo(() => {
     const groups = new Map();
@@ -509,8 +519,13 @@ export default function Apartados() {
         {profileOpen && <section className="profile-popover" aria-label="Menú de perfil"><div className="profile-popover-head"><span className="avatar profile-popover-avatar">{initials}</span><strong>{name}</strong><span>{profile?.rol || "Usuario"}</span><small>{profile?.email || currentUser?.email}</small></div><div className="profile-popover-bottom"><button onClick={handleLogout}>↪ <span>Cerrar sesión</span></button></div></section>}
 
         <section className="sales-heading"><div><p>HISTORIAL</p><h1>Apartados</h1></div><div className="sales-session-status"><span />{sessions.length} {sessions.length === 1 ? "ID con saldo" : "IDs con saldo"}</div></section>
-        {error && <div className="dashboard-alert" role="alert">{error}</div>}
-        {loading ? <div className="sales-loading">Cargando IDs de Venta...</div> : !salesRole(profile?.rol) || profile?.activo !== true ? (
+        {error && (loadFailed ? (
+          <LoadError message={error} onRetry={() => {
+            setLoading(true);
+            setLoadAttempt((attempt) => attempt + 1);
+          }} />
+        ) : <div className="dashboard-alert" role="alert">{error}</div>)}
+        {loading ? <div className="sales-loading">Cargando IDs de Venta...</div> : loadFailed ? null : !salesRole(profile?.rol) || profile?.activo !== true ? (
           <section className="sales-empty-state"><h2>Acceso no disponible</h2><p>Esta página está habilitada para usuarios Administrador y Vendedor activos.</p></section>
         ) : sessions.length === 0 ? (
           <section className="sales-empty-state"><h2>No hay IDs de Venta con saldo pendiente</h2><p>Solo se muestran IDs que tienen apartados pendientes por cobrar.</p><button className="users-primary-button history-go-to-sale" onClick={() => navigate("/venta")}>Ir a Venta</button></section>
@@ -528,6 +543,11 @@ export default function Apartados() {
             <div className="history-status-tabs" role="tablist" aria-label="Estado de las cuentas"><button type="button" role="tab" aria-selected={paymentView === "PENDIENTES"} className={paymentView === "PENDIENTES" ? "active" : ""} onClick={() => { setPaymentView("PENDIENTES"); setClientFilter(""); setReservationPage(1); }}>Pendientes <span>{pendingReservationCount}</span></button><button type="button" role="tab" aria-selected={paymentView === "PAGADOS"} className={paymentView === "PAGADOS" ? "active" : ""} onClick={() => { setPaymentView("PAGADOS"); setClientFilter(""); setReservationPage(1); }}>Pagados <span>{paidReservationCount}</span></button></div>
             {loadingReservations ? (
               <div className="sales-loading">Cargando cuentas...</div>
+            ) : reservationsError ? (
+              <LoadError message={reservationsError} onRetry={() => {
+                setLoadingReservations(true);
+                setReservationsLoadAttempt((attempt) => attempt + 1);
+              }} />
             ) : filteredClients.length ? (
               <div className="history-client-list">
                 {visibleClients.map((group) => {

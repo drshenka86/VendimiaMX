@@ -13,7 +13,10 @@ let sessionPersistencePromise;
 
 function configureSessionPersistence() {
   if (!sessionPersistencePromise) {
-    sessionPersistencePromise = setPersistence(auth, browserSessionPersistence);
+    sessionPersistencePromise = setPersistence(auth, browserSessionPersistence).catch((error) => {
+      sessionPersistencePromise = undefined;
+      throw error;
+    });
   }
   return sessionPersistencePromise;
 }
@@ -22,6 +25,7 @@ export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState("");
+  const [initializationAttempt, setInitializationAttempt] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -31,10 +35,22 @@ export function AuthProvider({ children }) {
       try {
         await configureSessionPersistence();
         if (!mounted) return;
-        unsubscribe = onAuthStateChanged(auth, (user) => {
-          setCurrentUser(user);
-          setLoading(false);
-        });
+        unsubscribe = onAuthStateChanged(
+          auth,
+          (user) => {
+            setCurrentUser(user);
+            setAuthError("");
+            setLoading(false);
+          },
+          (error) => {
+            console.error("No se pudo observar el estado de autenticación:", error);
+            if (mounted) {
+              setCurrentUser(null);
+              setAuthError("No se pudo verificar la sesión. Revisa tu conexión e inténtalo de nuevo.");
+              setLoading(false);
+            }
+          },
+        );
       } catch (error) {
         console.error("No se pudo configurar la sesión de autenticación:", error);
         if (mounted) {
@@ -49,7 +65,14 @@ export function AuthProvider({ children }) {
       mounted = false;
       unsubscribe?.();
     };
-  }, []);
+  }, [initializationAttempt]);
+
+  function retryAuthInitialization() {
+    setCurrentUser(null);
+    setAuthError("");
+    setLoading(true);
+    setInitializationAttempt((attempt) => attempt + 1);
+  }
 
   function login(email, password) {
     if (authError) return Promise.reject(new Error(authError));
@@ -60,11 +83,11 @@ export function AuthProvider({ children }) {
     return signOut(auth);
   }
 
-  const value = { currentUser, login, logout, authError };
+  const value = { currentUser, login, logout, authError, retryAuthInitialization };
 
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children}
+      {loading ? <div className="business-loading" role="status">Cargando sesión...</div> : children}
     </AuthContext.Provider>
   );
 }

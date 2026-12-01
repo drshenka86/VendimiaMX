@@ -8,7 +8,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const { login, authError } = useAuth();
+  const { login, authError, retryAuthInitialization } = useAuth();
   const navigate = useNavigate();
 
   async function handleSubmit(e) {
@@ -32,7 +32,14 @@ export default function Login() {
           <img className="login-logo" src={logo} alt="La Vendimia" />
         </div>
         <div className="login-card-content">
-          {(authError || error) && <p className="error">{authError || error}</p>}
+          {authError ? (
+            <div className="dashboard-alert" role="alert">
+              {authError}{" "}
+              <button type="button" className="table-action" onClick={retryAuthInitialization}>
+                Reintentar
+              </button>
+            </div>
+          ) : error && <p className="error">{error}</p>}
           <form onSubmit={handleSubmit}>
             <label htmlFor="email">Correo electrónico</label>
             <input

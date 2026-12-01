@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { db } from "../firebase";
 import logo from "../public/logo-optimized.png";
 import AppNavigation from "../components/AppNavigation";
+import LoadError from "../components/LoadError";
 
 const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 const salesRole = (role) => ["admin", "administrador", "vendedor"].includes(String(role || "").trim().toLowerCase());
@@ -26,6 +27,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [financeLoading, setFinanceLoading] = useState(true);
   const [error, setError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -76,7 +78,7 @@ export default function Dashboard() {
 
     if (currentUser) loadDashboard();
     return () => { mounted = false; };
-  }, [currentUser]);
+  }, [currentUser, loadAttempt]);
 
   const nombre = perfil?.nombre || currentUser?.displayName || "Usuario";
   const iniciales = nombre.split(" ").map((parte) => parte[0]).slice(0, 2).join("").toUpperCase();
@@ -215,7 +217,10 @@ export default function Dashboard() {
           <div><p>LA VENDIMIA MX</p><h1>Resumen del negocio</h1><span>Capital, cobranza y rentabilidad</span></div>
           <div className={`business-live-status${activeSessionId ? " is-open" : ""}`}><i />{financeLoading ? "Cargando ventas…" : activeSessionId ? "ID de Venta activo" : "Sin ID de Venta activo"}</div>
         </section>
-        {error && <div className="dashboard-alert" role="alert">{error}</div>}
+        {error && <LoadError message={error} onRetry={() => {
+          setLoading(true);
+          setLoadAttempt((attempt) => attempt + 1);
+        }} />}
 
         {loading ? <div className="business-loading">Cargando resumen...</div> : <>
           <section className="business-metrics operational-metrics" aria-label="Resumen de inventario">

@@ -7,6 +7,7 @@ import { db, functions } from "../firebase";
 import logo from "../public/logo-optimized.png";
 import SearchHighlight from "../components/SearchHighlight";
 import AppNavigation from "../components/AppNavigation";
+import LoadError from "../components/LoadError";
 
 const defaultProduct = {
   idPallet: "",
@@ -56,11 +57,14 @@ export default function Productos() {
   const [toastError, setToastError] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let mounted = true;
 
     async function loadInitialData() {
+      setLoading(true);
+      setError("");
       if (!currentUser) {
         setLoading(false);
         return;
@@ -104,7 +108,7 @@ export default function Productos() {
 
     loadInitialData();
     return () => { mounted = false; };
-  }, [currentUser]);
+  }, [currentUser, loadAttempt]);
 
   const nombre = perfil?.nombre || currentUser?.displayName || "Usuario";
   const iniciales = nombre
@@ -334,7 +338,10 @@ export default function Productos() {
           <div className="profile-popover-links profile-popover-bottom"><button onClick={handleLogout}>↪ <span>Cerrar sesión</span></button></div>
         </section>}
 
-        {error && <div className="dashboard-alert">{error}</div>}
+        {error && <LoadError message={error} onRetry={() => {
+          setLoading(true);
+          setLoadAttempt((attempt) => attempt + 1);
+        }} />}
 
         <section className="users-heading">
           <h1>Productos</h1>
