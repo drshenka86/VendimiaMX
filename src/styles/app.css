@@ -610,3 +610,32 @@ button { cursor: pointer; }
 @media (max-width: 380px) {
   .clients-page .users-footer { align-items: flex-start; flex-direction: column; }
 }
+
+.csv-modal { max-width: min(1180px, calc(100vw - 32px)); }
+.csv-help-text { color: var(--muted); font-size: 11px; margin: 8px 0 0; }
+.csv-input-error { margin: 12px 0 0; }
+.csv-review-summary { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin: 16px 0 12px; }
+.csv-review-summary strong { color: var(--ink); font-size: 12px; }
+.csv-review-error-count { background: #fff0f1; border-radius: 12px; color: var(--danger); font-size: 10px; font-weight: 700; padding: 6px 9px; }
+.csv-review-grid-wrap { border: 1px solid var(--line); border-radius: 10px; max-height: min(48vh, 470px); overflow: auto; }
+.csv-review-table { border-collapse: separate; border-spacing: 0; min-width: 1120px; table-layout: fixed; width: 100%; }
+.csv-review-table th { background: #f5f8fc; border-bottom: 1px solid var(--line); color: #687d98; font-size: 9px; letter-spacing: .5px; padding: 10px 8px; position: sticky; text-align: left; text-transform: uppercase; top: 0; z-index: 1; }
+.csv-review-table th:nth-child(1) { width: 115px; }
+.csv-review-table th:nth-child(2) { width: 190px; }
+.csv-review-table th:nth-child(3) { width: 240px; }
+.csv-review-table th:nth-child(4), .csv-review-table th:nth-child(5) { width: 135px; }
+.csv-review-table th:nth-child(6) { width: 95px; }
+.csv-review-table th:nth-child(7) { width: 210px; }
+.csv-review-table td { border-bottom: 1px solid #edf1f6; padding: 7px; vertical-align: top; }
+.csv-review-table tr:last-child td { border-bottom: 0; }
+.csv-review-table input { font-size: 11px; margin: 0; min-width: 0; padding: 8px; }
+.csv-row-invalid { background: #fffafa; }
+.csv-row-errors { color: var(--danger); font-size: 10px; line-height: 1.4; margin: 0; padding-left: 15px; }
+.csv-row-ready { color: var(--success); font-size: 10px; font-weight: 700; }
+.csv-review-pagination { align-items: center; color: var(--muted); display: flex; font-size: 10px; justify-content: space-between; padding: 10px 2px 0; }
+.csv-review-pagination .pagination { align-items: center; }
+
+@media (max-width: 768px) {
+  .csv-modal { max-height: calc(100dvh - 24px); padding: 20px 14px; }
+  .csv-review-grid-wrap { max-height: 44vh; }
+}
