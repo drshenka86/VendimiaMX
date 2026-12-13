@@ -122,6 +122,13 @@ function validateProductCsv(value, pallets, productos, palletId) {
     }
     return number;
   };
+  const parseQuantity = (cells, rowNumber) => {
+    const quantity = parseNumber(cells, "cantidad", 1, rowNumber);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw new Error(`Fila ${rowNumber}: Cantidad debe ser un número entero mayor que cero.`);
+    }
+    return quantity;
+  };
 
   rows.slice(1).forEach((cells, rowIndex) => {
     const rowNumber = rowIndex + 2;
@@ -151,7 +158,7 @@ function validateProductCsv(value, pallets, productos, palletId) {
           producto: productName,
           descripcion: getCell(cells, "descripcion"),
           condicion: "NUEVO",
-          cantidad: 1,
+          cantidad: parseQuantity(cells, rowNumber),
           costo: 0,
           precioMercado: parseNumber(cells, "precioMercado", 0, rowNumber),
           precioVenta: parseNumber(cells, "precioSugerido", 0, rowNumber),
