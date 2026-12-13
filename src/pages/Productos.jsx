@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { httpsCallable } from "firebase/functions";
-import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { db, functions } from "../firebase";
@@ -34,6 +34,143 @@ const defaultPallet = {
   estatus: "Activo",
 };
 
+const maxCsvProducts = 450;
+const productCsvHeaders = ["Identificador", "Producto", "Descripción", "Precio_mercado", "Precio_sugerido"];
+
+function normalizeProductCsvHeader(header) {
+  const normalized = String(header)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const aliases = {
+    identifier: "identificador",
+    precioventa: "preciosugerido",
+  };
+  return aliases[normalized] || normalized;
+}
+
+function parseCsvRows(value) {
+  const text = value.replace(/^\uFEFF/, "");
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+
+    if (quoted) {
+      if (character === '"' && text[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else if (character === '"') {
+        quoted = false;
+      } else {
+        field += character;
+      }
+    } else if (character === '"' && field === "") {
+      quoted = true;
+    } else if (character === "|") {
+      row.push(field);
+      field = "";
+    } else if (character === "\n" || character === "\r") {
+      row.push(field);
+      if (row.some((cell) => cell.trim())) rows.push(row);
+      row = [];
+      field = "";
+      if (character === "\r" && text[index + 1] === "\n") index += 1;
+    } else {
+      field += character;
+    }
+  }
+
+  if (quoted) throw new Error("Hay una celda con comillas sin cerrar.");
+  row.push(field);
+  if (row.some((cell) => cell.trim())) rows.push(row);
+  return rows;
+}
+
+function validateProductCsv(value, pallets, productos, palletId) {
+  const rows = parseCsvRows(value);
+  if (rows.length < 2) throw new Error("Pega los encabezados y al menos una fila de productos.");
+
+  const headers = rows[0].map(normalizeProductCsvHeader);
+  if (new Set(headers).size !== headers.length) throw new Error("El CSV contiene encabezados duplicados.");
+  const missingHeaders = productCsvHeaders
+    .filter((header) => !headers.includes(normalizeProductCsvHeader(header)));
+  if (missingHeaders.length) throw new Error(`Faltan encabezados obligatorios: ${missingHeaders.join(", ")}.`);
+  if (rows.length - 1 > maxCsvProducts) throw new Error(`Puedes importar hasta ${maxCsvProducts} productos por carga.`);
+
+  const pallet = pallets.find((item) => item.id === palletId);
+  if (!pallet) throw new Error("Selecciona un pallet activo para esta carga.");
+
+  const indexes = Object.fromEntries(headers.map((header, index) => [header, index]));
+  const knownCodes = new Set(productos.map((product) => String(product.codigoProducto || product.id || "").trim().toUpperCase()));
+  const importedCodes = new Set();
+  const validProducts = [];
+  const errors = [];
+  const today = new Date().toISOString().slice(0, 10);
+
+  const getCell = (cells, name) => String(cells[indexes[normalizeProductCsvHeader(name)]] || "").trim();
+  const parseNumber = (cells, name, defaultValue, rowNumber) => {
+    const value = getCell(cells, name);
+    if (!value) return defaultValue;
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0) {
+      throw new Error(`Fila ${rowNumber}: ${name} debe ser un número igual o mayor que cero.`);
+    }
+    return number;
+  };
+
+  rows.slice(1).forEach((cells, rowIndex) => {
+    const rowNumber = rowIndex + 2;
+    try {
+      if (cells.length > headers.length) throw new Error(`Fila ${rowNumber}: hay más valores que encabezados.`);
+
+      const identifier = getCell(cells, "identificador").toUpperCase();
+      const productName = getCell(cells, "producto");
+      if (!identifier || !productName) {
+        throw new Error(`Fila ${rowNumber}: identificador y producto son obligatorios.`);
+      }
+      if (!/^[A-Z0-9_-]+$/.test(identifier)) {
+        throw new Error(`Fila ${rowNumber}: el identificador solo puede contener letras, números, guiones y guiones bajos.`);
+      }
+
+      const palletCode = String(pallet.codigo || pallet.id).trim().toUpperCase();
+      const codigoProducto = `${palletCode}-${identifier}`;
+      if (knownCodes.has(codigoProducto) || importedCodes.has(codigoProducto)) {
+        throw new Error(`Fila ${rowNumber}: el código ${codigoProducto} ya está registrado o repetido en el CSV.`);
+      }
+
+      validProducts.push({
+        codigoProducto,
+        payload: {
+          idPallet: pallet.id,
+          pallet: palletCode,
+          producto: productName,
+          descripcion: getCell(cells, "descripcion"),
+          condicion: "NUEVO",
+          cantidad: 1,
+          costo: 0,
+          precioMercado: parseNumber(cells, "precioMercado", 0, rowNumber),
+          precioVenta: parseNumber(cells, "precioSugerido", 0, rowNumber),
+          precioVendido: null,
+          estatus: "DISPONIBLE",
+          idCliente: null,
+          fechaAlta: today,
+          fechaVenta: null,
+        },
+      });
+      importedCodes.add(codigoProducto);
+    } catch (error) {
+      errors.push(error.message);
+    }
+  });
+
+  return { validProducts, errors };
+}
+
 export default function Productos() {
   const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
@@ -47,6 +184,9 @@ export default function Productos() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [palletModalOpen, setPalletModalOpen] = useState(false);
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
+  const [csvText, setCsvText] = useState("");
+  const [csvPalletId, setCsvPalletId] = useState("");
   const [productToDelete, setProductToDelete] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [productForm, setProductForm] = useState(defaultProduct);
@@ -128,6 +268,14 @@ export default function Productos() {
   const totalProductPages = Math.max(1, Math.ceil(productosFiltrados.length / 10));
   const paginaActual = Math.min(productPage, totalProductPages);
   const productosVisibles = productosFiltrados.slice((paginaActual - 1) * 10, paginaActual * 10);
+  const csvPreview = useMemo(() => {
+    if (!csvText.trim()) return null;
+    try {
+      return validateProductCsv(csvText, pallets, productos, csvPalletId);
+    } catch (previewError) {
+      return { validProducts: [], errors: [previewError.message] };
+    }
+  }, [csvText, csvPalletId, pallets, productos]);
 
   useEffect(() => {
     setProductPage(1);
@@ -281,6 +429,48 @@ export default function Productos() {
     }
   };
 
+  const handleCsvImport = async () => {
+    if (!csvPreview?.validProducts.length || csvPreview.errors.length) return;
+
+    setSaving(true);
+    try {
+      const productsToImport = csvPreview.validProducts.map(({ codigoProducto, payload }) => {
+        const idProducto = crypto.randomUUID();
+        return {
+          id: idProducto,
+          payload: { ...payload, idProducto, codigoProducto },
+        };
+      });
+      const currentProducts = await getDocs(collection(db, "productos"));
+      const currentCodes = new Set(currentProducts.docs.map((item) => {
+        const data = item.data();
+        return String(data.codigoProducto || data.id || item.id).trim().toUpperCase();
+      }));
+      const duplicate = productsToImport.find(({ payload }) => currentCodes.has(payload.codigoProducto));
+      if (duplicate) throw new Error(`El código ${duplicate.payload.codigoProducto} ya está registrado. Actualiza la página y vuelve a validar el CSV.`);
+
+      const batch = writeBatch(db);
+      productsToImport.forEach(({ id, payload }) => {
+        batch.set(doc(db, "productos", id), payload);
+      });
+      await batch.commit();
+      setProductos((actuales) => [...actuales, ...productsToImport.map(({ id, payload }) => ({ id, ...payload }))]);
+      setCsvModalOpen(false);
+      setCsvText("");
+      setCsvPalletId("");
+      setToast(`Se importaron ${csvPreview.validProducts.length} productos correctamente.`);
+      window.setTimeout(() => setToast(""), 3500);
+    } catch (err) {
+      console.error("No se pudieron importar los productos:", err);
+      setToastError(err?.code
+        ? `No se pudo completar la importación (${err.code}). No se guardó ningún producto.`
+        : err?.message || "No se pudo completar la importación. No se guardó ningún producto.");
+      window.setTimeout(() => setToastError(""), 4500);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleDeleteProduct = async () => {
     if (!productToDelete?.id) {
       return;
@@ -347,6 +537,7 @@ export default function Productos() {
           <h1>Productos</h1>
           <div className="page-actions">
             {puedeAdministrarUsuarios && <button className="secondary-action-button" type="button" onClick={openNewPalletModal}>＋ Nuevo pallet</button>}
+            {puedeAdministrarUsuarios && <button className="secondary-action-button" type="button" onClick={() => { setCsvPalletId(pallets[0]?.id || ""); setCsvText(""); setCsvModalOpen(true); }} disabled={loading || Boolean(error) || !pallets.length}>⇧ Carga masiva CSV</button>}
             {puedeAdministrarUsuarios && <button className="users-primary-button" type="button" onClick={openNewProductModal}>＋ Nuevo producto</button>}
           </div>
         </section>
@@ -470,6 +661,33 @@ export default function Productos() {
               <button type="button" className="modal-cancel" onClick={closePalletModal}>Cancelar</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {csvModalOpen && (
+        <div className="modal-overlay" role="presentation">
+          <section className="user-modal" role="dialog" aria-modal="true" aria-labelledby="csv-title" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="modal-close" onClick={() => { setCsvModalOpen(false); setCsvText(""); setCsvPalletId(""); }} aria-label="Cerrar" disabled={saving}>×</button>
+            <h2 id="csv-title">Carga masiva de productos</h2>
+            <label htmlFor="csv-pallet">Pallet activo<select id="csv-pallet" required value={csvPalletId} onChange={(event) => setCsvPalletId(event.target.value)} disabled={saving}>
+              <option value="">Selecciona un pallet activo</option>
+              {pallets.map((pallet) => <option key={pallet.id} value={pallet.id}>{pallet.codigo || pallet.id}</option>)}
+            </select></label>
+            <label htmlFor="products-csv">CSV<textarea id="products-csv" rows="8" value={csvText} onChange={(event) => setCsvText(event.target.value)} placeholder="Pega aquí el CSV separado por |" disabled={saving} /></label>
+            {csvPreview && (
+              <div className="confirm-message" aria-live="polite">
+                <strong>{csvPreview.validProducts.length} productos listos para importar.</strong>
+                {csvPreview.errors.length > 0 && <div className="dashboard-alert" role="alert" style={{ marginTop: "10px", marginBottom: 0 }}>
+                  <strong>Corrige estos problemas antes de importar:</strong>
+                  <ul>{csvPreview.errors.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}</ul>
+                </div>}
+              </div>
+            )}
+            <div className="modal-actions">
+              <button type="button" className="users-primary-button" onClick={handleCsvImport} disabled={saving || !csvPreview?.validProducts.length || csvPreview.errors.length > 0}>{saving ? "Importando..." : `Importar ${csvPreview?.validProducts.length || 0} productos`}</button>
+              <button type="button" className="modal-cancel" onClick={() => { setCsvModalOpen(false); setCsvText(""); setCsvPalletId(""); }} disabled={saving}>Cancelar</button>
+            </div>
+          </section>
         </div>
       )}
 
