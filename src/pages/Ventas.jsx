@@ -3,18 +3,47 @@ import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestam
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { db } from "../firebase";
-import logo from "../public/logo-optimized.png";
+import logo from "../public/logo-vendimia.jpeg";
 import AppNavigation from "../components/AppNavigation";
 import LoadError from "../components/LoadError";
 
 const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 const RESERVATIONS_PER_PAGE = 4;
 const salesRole = (role) => ["admin", "administrador", "vendedor"].includes(String(role || "").trim().toLowerCase());
+const normalizeProductSearchKey = (value) => String(value || "")
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, "-")
+  .replace(/^-|-$/g, "");
 const normalizeProductKey = (value) => String(value || "")
   .normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "")
   .toLowerCase()
   .replace(/[^a-z0-9]/g, "");
+const getProductKeyMatchRank = (value, query) => {
+  const key = normalizeProductSearchKey(value);
+  if (!key || !query) return -1;
+  if (key === query) return 0;
+  if (key.startsWith(query)) return 1;
+  if (query.includes("-")) return key.includes(query) ? 2 : -1;
+
+  const segments = key.split("-");
+  if (segments.includes(query)) return 2;
+  if (segments.some((segment) => segment.startsWith(query))) return 3;
+  if (segments.some((segment) => segment.includes(query))) return 4;
+  return /[a-z]/.test(query) && key.replace(/-/g, "").includes(query) ? 5 : -1;
+};
+const getProductKeySuffix = (value, query) => {
+  const key = normalizeProductSearchKey(value);
+  if (!query || key === query || !key.startsWith(query)) return "";
+
+  let matchedCharacters = 0;
+  const queryCharacterCount = query.replace(/-/g, "").length;
+  for (let index = 0; index < value.length; index += 1) {
+    if (/[a-z0-9]/i.test(value[index])) matchedCharacters += 1;
+    if (matchedCharacters === queryCharacterCount) return value.slice(index + 1);
+  }
+  return "";
+};
 
 async function loadWorkspace() {
   const activeRef = doc(db, "configuracionVentas", "sesionActiva");
@@ -196,12 +225,18 @@ export default function Ventas() {
   }), [products]);
 
   const matchingProducts = useMemo(() => {
-    const query = normalizeProductKey(productQuery);
+    const query = normalizeProductSearchKey(productQuery);
     if (!query || selectedProduct) return [];
     return availableProducts
-      .filter((product) => [product.codigoProducto, product.idProducto, product.id]
-        .some((key) => normalizeProductKey(key).includes(query)))
-      .slice(0, 8);
+      .map((product) => {
+        const code = String(product.codigoProducto || product.idProducto || product.id);
+        return { product, code, rank: getProductKeyMatchRank(code, query) };
+      })
+      .filter(({ rank }) => rank >= 0)
+      .sort((left, right) => left.rank - right.rank
+        || left.code.localeCompare(right.code, "es-MX", { numeric: true, sensitivity: "base" }))
+      .slice(0, 8)
+      .map(({ product }) => product)
   }, [availableProducts, productQuery, selectedProduct]);
   const matchingClients = useMemo(() => {
     const search = clientSearch.trim().toLocaleLowerCase("es-MX");
@@ -705,11 +740,15 @@ export default function Ventas() {
 
           <div className="sales-layout">
             <section className="sales-workspace">
-              <div className="sales-section-title"><span>01</span><div><h2>Buscar producto</h2><p>Busca por clave del catálogo. Solo aparecen unidades disponibles.</p></div></div>
+              <div className="sales-section-title"><span>01</span><div><h2>Buscar producto</h2><p>Busca por clave; primero aparecen las que comienzan con lo escrito.</p></div></div>
               <div className="sales-search-wrap">
                 <label htmlFor="sales-product-search">Clave del producto</label>
-                <input id="sales-product-search" autoComplete="off" value={productQuery} disabled={!sessionIsActive || saving || needsCounterMigration} onChange={(event) => { setProductQuery(event.target.value); setSelectedProduct(null); }} onKeyDown={(event) => { if (event.key === "Enter" && matchingProducts[0]) { event.preventDefault(); chooseProduct(matchingProducts[0]); } }} placeholder="Ej. PALLET-001" />
-                {matchingProducts.length > 0 && <div className="sales-product-results">{matchingProducts.map((product) => <button key={product.id} type="button" onClick={() => chooseProduct(product)}><span><strong>{product.codigoProducto || product.id}</strong><small>{product.producto || "Producto"} · {product.cantidad ?? 1} disponibles</small></span><b>{money.format(Number(product.precioVenta || 0))}</b></button>)}</div>}
+                <input id="sales-product-search" autoComplete="off" value={productQuery} disabled={!sessionIsActive || saving || needsCounterMigration} onChange={(event) => { setProductQuery(event.target.value); setSelectedProduct(null); }} onKeyDown={(event) => { if (event.key === "Enter" && matchingProducts[0]) { event.preventDefault(); chooseProduct(matchingProducts[0]); } }} placeholder="Ej. P001-23" />
+                {matchingProducts.length > 0 && <div className="sales-product-results">{matchingProducts.map((product) => {
+                  const productCode = String(product.codigoProducto || product.idProducto || product.id);
+                  const suffix = getProductKeySuffix(productCode, normalizeProductSearchKey(productQuery));
+                  return <button key={product.id} type="button" onClick={() => chooseProduct(product)}><span><strong>{suffix ? <>{productCode.slice(0, -suffix.length)}<mark className="sales-product-code-suffix">{suffix}</mark></> : productCode}</strong><small>{product.producto || "Producto"} · {product.cantidad ?? 1} disponibles</small></span><b>{money.format(Number(product.precioVenta || 0))}</b></button>;
+                })}</div>}
                 {normalizeProductKey(productQuery) && matchingProducts.length === 0 && !selectedProduct && <span className="sales-no-client-results" role="status">No se encontraron productos disponibles con esa clave.</span>}
               </div>
 

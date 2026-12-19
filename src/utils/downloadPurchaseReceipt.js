@@ -1,11 +1,20 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import logo from "../public/logo-optimized.png";
+import logo from "../public/logo-recibo.png";
 import { DEFAULT_RECEIPT_PAYMENT_SETTINGS } from "./receiptPaymentSettings";
 
 const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 const dateFormatter = new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" });
-const receiptColors = { ink: [24, 43, 61], brand: [23, 63, 88] };
+const receiptColors = {
+  ink: [29, 29, 27],
+  muted: [102, 94, 90],
+  brand: [238, 42, 123],
+  secondary: [247, 143, 179],
+  orange: [247, 127, 0],
+  yellow: [249, 212, 35],
+  gray: [217, 217, 217],
+  panel: [255, 248, 250],
+};
 
 function formatDate(value) {
   if (!value) return "No especificada";
@@ -51,12 +60,12 @@ async function createPurchaseReceiptDocument(receipt) {
   const dateX = margin + 62;
   const saleIdX = margin + 97;
   const totalX = margin + 145;
-  document.setFillColor(246, 249, 251);
-  document.setDrawColor(220, 228, 235);
+  document.setFillColor(...receiptColors.panel);
+  document.setDrawColor(...receiptColors.gray);
   document.roundedRect(margin, clientBlockY, clientBlockWidth, 30, 1.5, 1.5, "FD");
-  document.setFillColor(...receiptColors.brand);
+  document.setFillColor(...receiptColors.orange);
   document.rect(margin, clientBlockY, 1.2, 30, "F");
-  document.setDrawColor(220, 228, 235);
+  document.setDrawColor(...receiptColors.gray);
   document.setLineWidth(0.3);
   document.line(margin + 56, 39, margin + 56, 59);
   document.line(margin + 91, 39, margin + 91, 59);
@@ -64,7 +73,7 @@ async function createPurchaseReceiptDocument(receipt) {
 
   document.setFont("helvetica", "bold");
   document.setFontSize(7);
-  document.setTextColor(105, 119, 130);
+  document.setTextColor(...receiptColors.muted);
   document.text("CLIENTE", clientX, 44);
   document.text("FECHA DE COMPRA", dateX, 44);
   document.text("ID DE VENTA", saleIdX, 44);
@@ -90,15 +99,15 @@ async function createPurchaseReceiptDocument(receipt) {
   document.text(String(receipt.sessionId || "No especificado"), saleIdX, 54, { maxWidth: 42 });
   document.setFont("helvetica", "bold");
   document.setFontSize(13);
-  document.setTextColor(...receiptColors.brand);
+  document.setTextColor(...receiptColors.ink);
   document.text(money.format(total), totalX, 54, { maxWidth: 37 });
 
-  document.setDrawColor(220, 228, 235);
+  document.setDrawColor(...receiptColors.gray);
   document.setLineWidth(0.3);
   document.line(margin, 68, pageWidth - margin, 68);
   document.setFont("helvetica", "bold");
   document.setFontSize(11);
-  document.setTextColor(...receiptColors.brand);
+  document.setTextColor(...receiptColors.ink);
   document.text("DETALLE DE COMPRA", margin, 76);
   autoTable(document, {
     startY: 81,
@@ -112,9 +121,9 @@ async function createPurchaseReceiptDocument(receipt) {
     ]),
     foot: [["", "", "TOTAL:", money.format(total)]],
     theme: "grid",
-    styles: { font: "helvetica", fontSize: 8, textColor: receiptColors.ink, cellPadding: 2.5, lineColor: [220, 228, 235], lineWidth: 0.2 },
-    headStyles: { fillColor: receiptColors.brand, textColor: [255, 255, 255], fontStyle: "bold" },
-    footStyles: { fillColor: receiptColors.brand, textColor: [255, 255, 255], fontStyle: "bold", halign: "right" },
+    styles: { font: "helvetica", fontSize: 8, textColor: receiptColors.ink, cellPadding: 2.5, lineColor: receiptColors.gray, lineWidth: 0.2 },
+    headStyles: { fillColor: receiptColors.secondary, textColor: receiptColors.ink, fontStyle: "bold" },
+    footStyles: { fillColor: receiptColors.yellow, textColor: receiptColors.ink, fontStyle: "bold", halign: "right" },
     columnStyles: { 0: { cellWidth: 15, halign: "center" }, 1: { cellWidth: "auto" }, 2: { cellWidth: 36, halign: "right" }, 3: { cellWidth: 32, halign: "right" } },
   });
 
@@ -128,23 +137,23 @@ async function createPurchaseReceiptDocument(receipt) {
   const paymentPanelWidth = pageWidth - 2 * margin;
   const bankColumnX = margin + 98;
 
-  document.setFillColor(246, 249, 251);
-  document.setDrawColor(220, 228, 235);
+  document.setFillColor(...receiptColors.panel);
+  document.setDrawColor(...receiptColors.gray);
   document.roundedRect(margin, paymentPanelY, paymentPanelWidth, 48, 1.5, 1.5, "FD");
-  document.setFillColor(...receiptColors.brand);
+  document.setFillColor(...receiptColors.orange);
   document.rect(margin, paymentPanelY, 1.2, 48, "F");
   document.setFont("helvetica", "bold");
   document.setFontSize(9);
-  document.setTextColor(...receiptColors.brand);
+  document.setTextColor(...receiptColors.ink);
   document.text("INFORMACIÓN DE PAGO", margin + 6, footerY + 9);
-  document.setDrawColor(220, 228, 235);
+  document.setDrawColor(...receiptColors.gray);
   document.setLineWidth(0.3);
   document.line(margin + 5, footerY + 13, pageWidth - margin - 5, footerY + 13);
   document.line(margin + 92, footerY + 17, margin + 92, footerY + 44);
 
   document.setFont("helvetica", "bold");
   document.setFontSize(7);
-  document.setTextColor(105, 119, 130);
+  document.setTextColor(...receiptColors.muted);
   document.text("DATOS BANCARIOS", margin + 6, footerY + 20);
   document.text("FORMA DE PAGO", bankColumnX, footerY + 20);
 
@@ -180,7 +189,7 @@ async function createPurchaseReceiptDocument(receipt) {
 
   document.setFont("helvetica", "bold");
   document.setFontSize(7.5);
-  document.setTextColor(105, 119, 130);
+  document.setTextColor(...receiptColors.muted);
   document.text("GRACIAS POR TU COMPRA", pageWidth / 2, footerY + 61, { align: "center" });
 
   const safeClientName = String(receipt.clientName || "cliente").replace(/[^a-z0-9_-]+/gi, "_").replace(/^_+|_+$/g, "");

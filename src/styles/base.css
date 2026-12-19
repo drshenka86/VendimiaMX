@@ -3,7 +3,7 @@
 }
 
 :root {
-  color: #10213d;
+  color: var(--color-dark);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

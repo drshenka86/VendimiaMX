@@ -3,7 +3,7 @@ import { collection, doc, getDoc, getDocs, query, where } from "firebase/firesto
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { db } from "../firebase";
-import logo from "../public/logo-optimized.png";
+import logo from "../public/logo-vendimia.jpeg";
 import AppNavigation from "../components/AppNavigation";
 import LoadError from "../components/LoadError";
 

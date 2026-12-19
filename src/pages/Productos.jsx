@@ -4,7 +4,7 @@ import { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from 
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { db, functions } from "../firebase";
-import logo from "../public/logo-optimized.png";
+import logo from "../public/logo-vendimia.jpeg";
 import SearchHighlight from "../components/SearchHighlight";
 import AppNavigation from "../components/AppNavigation";
 import LoadError from "../components/LoadError";
@@ -33,6 +33,8 @@ const defaultPallet = {
   fechaCompra: new Date().toISOString().slice(0, 10),
   estatus: "Activo",
 };
+
+const productCodeCollator = new Intl.Collator("es-MX", { numeric: true, sensitivity: "base" });
 
 const maxCsvProducts = 450;
 const productCsvHeaders = ["Identificador", "Producto", "Descripción", "Precio_mercado", "Precio_sugerido"];
@@ -290,7 +292,12 @@ export default function Productos() {
   const puedeAdministrarUsuarios = ["admin", "administrador"].includes(rolActual) && perfil?.activo === true;
 
   const productosFiltrados = useMemo(
-    () => productos.filter((producto) => `${producto.codigoProducto || producto.id} ${producto.pallet} ${producto.producto} ${producto.estatus}`.toLowerCase().includes(query.toLowerCase())),
+    () => productos
+      .filter((producto) => `${producto.codigoProducto || producto.id} ${producto.pallet} ${producto.producto} ${producto.estatus}`.toLowerCase().includes(query.toLowerCase()))
+      .sort((left, right) => productCodeCollator.compare(
+        String(left.codigoProducto || left.id),
+        String(right.codigoProducto || right.id),
+      )),
     [productos, query]
   );
   const totalProductPages = Math.max(1, Math.ceil(productosFiltrados.length / 10));

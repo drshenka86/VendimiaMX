@@ -4,7 +4,7 @@ import { collection, doc, getDoc, getDocs, query as firestoreQuery, runTransacti
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { db, functions } from "../firebase";
-import logo from "../public/logo-optimized.png";
+import logo from "../public/logo-vendimia.jpeg";
 import SearchHighlight from "../components/SearchHighlight";
 import AppNavigation from "../components/AppNavigation";
 import LoadError from "../components/LoadError";

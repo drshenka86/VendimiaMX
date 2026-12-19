@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import logo from "../public/logo-optimized.png";
+import logo from "../public/logo-vendimia.jpeg";
 
 export default function Login() {
   const [email, setEmail] = useState("");
