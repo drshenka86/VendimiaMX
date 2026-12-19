@@ -401,12 +401,18 @@ export default function Productos() {
       const idProducto = editingProduct?.idProducto || crypto.randomUUID();
       const productValues = { ...productForm };
       delete productValues.id;
+      const quantityText = String(productForm.cantidad ?? "").trim();
+      const cantidad = Number(quantityText);
+      if (!quantityText || !Number.isInteger(cantidad) || cantidad < 0) {
+        throw new Error("Cantidad debe ser un número entero mayor o igual a cero.");
+      }
+
       const payload = {
         ...productValues,
         idProducto,
         codigoProducto,
         pallet: codigoPallet,
-        cantidad: Number(productForm.cantidad || 1),
+        cantidad,
         costo: Number(productForm.costo || 0),
         precioMercado: Number(productForm.precioMercado || 0),
         precioVenta: Number(productForm.precioVenta || 0),
@@ -681,7 +687,7 @@ export default function Productos() {
               <label>Costo<input type="number" min="0" step="0.01" value={productForm.costo} onChange={(event) => setProductForm({ ...productForm, costo: event.target.value })} placeholder="0.00" /></label>
               <label>Precio de mercado<input type="number" min="0" step="0.01" value={productForm.precioMercado} onChange={(event) => setProductForm({ ...productForm, precioMercado: event.target.value })} placeholder="0.00" /></label>
               <label>Precio de venta<input type="number" min="0" step="0.01" value={productForm.precioVenta} onChange={(event) => setProductForm({ ...productForm, precioVenta: event.target.value })} placeholder="0.00" /></label>
-              <label>Cantidad<input type="number" min="1" value={productForm.cantidad} onChange={(event) => setProductForm({ ...productForm, cantidad: Number(event.target.value || 1) })} placeholder="1" /></label>
+              <label>Cantidad<input required type="number" min="0" step="1" value={productForm.cantidad} onChange={(event) => setProductForm({ ...productForm, cantidad: event.target.value })} placeholder="1" /></label>
             </div>
 
             <div className="modal-actions">
